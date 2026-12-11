@@ -1,0 +1,34 @@
+name: Build
+on: workflow_dispatch
+jobs:
+  db:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -q Desigram-Flutter-App.zip
+      - uses: actions/setup-node@v4
+        with: {node-version: '20'}
+      - name: Create Appwrite database
+        working-directory: desigram
+        env:
+          APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
+        run: node scripts/setup-appwrite.mjs
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -q Desigram-Flutter-App.zip
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: subosito/flutter-action@v2
+        with: {flutter-version: 3.50.2, channel: stable, cache: true}
+      - name: Build release APK
+        working-directory: desigram
+        run: |
+          flutter pub get
+          flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desigram-apk
+          path: desigram/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
