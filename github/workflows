@@ -1,0 +1,36 @@
+name: Build
+on: workflow_dispatch
+env:
+  DB: ${{ secrets.APPWRITE_DATABASE_ID || vars.APPWRITE_DATABASE_ID || '6b0d61420016465acf07' }}
+jobs:
+  db:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -oq Desigram-Flutter-App*.zip
+      - uses: actions/setup-node@v4
+        with: {node-version: '20'}
+      - name: Create collections
+        working-directory: desigram
+        env:
+          APPWRITE_API_KEY: ${{ secrets.APPWRITE_API_KEY }}
+          APPWRITE_DATABASE_ID: ${{ env.DB }}
+        run: node scripts/setup-appwrite.mjs
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -oq Desigram-Flutter-App*.zip
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: subosito/flutter-action@v2
+        with: {flutter-version: 3.50.2, channel: stable, cache: true}
+      - name: Build APK
+        working-directory: desigram
+        run: |
+          flutter pub get
+          flutter build apk --release --dart-define=APPWRITE_DATABASE_ID=${{ env.DB }} --dart-define=AGORA_APP_ID=${{ vars.AGORA_APP_ID }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desigram-apk
+          path: desigram/build/app/outputs/flutter-apk/app-release.apk
