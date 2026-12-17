@@ -1,0 +1,77 @@
+name: Desigram APK Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Desigram APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Extract the Flutter project from the zip
+        run: |
+          set -e
+          ZIP=$(ls Desigram-Flutter-App*.zip 2>/dev/null | tail -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "ERROR: no Desigram-Flutter-App*.zip in the repository root"
+            exit 1
+          fi
+          echo "Using $ZIP"
+          unzip -oq "$ZIP"
+          PUBSPEC=$(find . -name pubspec.yaml -not -path '*/build/*' | head -n 1)
+          if [ -z "$PUBSPEC" ]; then
+            echo "ERROR: pubspec.yaml not found after unzip"
+            exit 1
+          fi
+          PROJECT=$(dirname "$PUBSPEC")
+          echo "Project folder: $PROJECT"
+          echo "PROJECT=$PROJECT" >> "$GITHUB_ENV"
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.2
+          channel: stable
+          cache: true
+
+      - name: Flutter Version
+        working-directory: ${{ env.PROJECT }}
+        run: flutter --version
+
+      - name: Install Dependencies
+        working-directory: ${{ env.PROJECT }}
+        run: flutter pub get
+
+      - name: Build Release APK
+        working-directory: ${{ env.PROJECT }}
+        env:
+          AGORA_APP_ID: ${{ vars.AGORA_APP_ID || '88909efec6c641e3b914a5a23d07173f' }}
+        run: |
+          flutter build apk --release \
+            --dart-define=APPWRITE_DATABASE_ID=${{ vars.APPWRITE_DATABASE_ID || '6b0d61420016465acf07' }} \
+            --dart-define=AGORA_APP_ID=$AGORA_APP_ID \
+            --dart-define=AGORA_TOKEN_FUNCTION_ID=${{ vars.AGORA_TOKEN_FUNCTION_ID || 'Functionagora' }} \
+            --dart-define=AI_PROXY_FUNCTION_ID=${{ vars.AI_PROXY_FUNCTION_ID || '6b1faece00226a6affbc' }}
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Desigram-Release-APK
+          path: ${{ env.PROJECT }}/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
