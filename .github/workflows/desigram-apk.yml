@@ -1,0 +1,83 @@
+name: Desigram APK Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Desigram Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Find Flutter project
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          shopt -s nullglob
+          zips=(Desigram-Flutter-App*.zip)
+
+          if (( ${#zips[@]} > 0 )); then
+            ZIP="${zips[-1]}"
+            echo "Extracting: $ZIP"
+            unzip -oq "$ZIP" -d extracted
+          fi
+
+          PROJECT_FILE="$(find . -name pubspec.yaml -not -path './.git/*' -not -path '*/build/*' -print -quit || true)"
+
+          if [[ -z "$PROJECT_FILE" ]]; then
+            echo "::error::Flutter source not found. Add the Flutter project or Desigram-Flutter-App*.zip to the repository root."
+            exit 1
+          fi
+
+          PROJECT_DIR="$(dirname "$PROJECT_FILE")"
+
+          if [[ ! -d "$PROJECT_DIR/android" ]]; then
+            echo "::error::Flutter project android/ folder is missing."
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter pub get
+
+      - name: Build release APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          flutter build apk --release \
+            --dart-define=AGORA_APP_ID=88909efec6c641e3b914a5a23d07173f \
+            --dart-define=AGORA_TOKEN_FUNCTION_ID=Functionagora \
+            --dart-define=AI_PROXY_FUNCTION_ID=6b1faece00226a6affbc \
+            --dart-define=APPWRITE_DATABASE_ID=6b0d61420016465acf07
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Desigram-Release-APK
+          path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
